@@ -1,0 +1,2058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Our Photo Museum</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet">
+    <style>
+        /* Prevent accidental mobile pull-to-refresh, zooming, and selection */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #1c1614;
+            color: #2d2420;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            overscroll-behavior: none;
+        }
+
+        .font-serif-display {
+            font-family: 'Playfair Display', serif;
+        }
+
+        #museumCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            cursor: pointer;
+        }
+
+        /* Glassmorphism panels */
+        .glass-panel {
+            background: rgba(255, 250, 246, 0.86);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            box-shadow: 0 8px 32px rgba(45, 28, 20, 0.14);
+        }
+
+        .glass-dark {
+            background: rgba(34, 24, 20, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 230, 215, 0.16);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+
+        /* Animations */
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.8); opacity: 0; }
+            15% { opacity: 1; transform: translateY(-10px) scale(1.1); }
+            100% { transform: translateY(-90px) scale(1.3); opacity: 0; }
+        }
+
+        .floating-heart-ui {
+            animation: floatUp 1.6s ease-out forwards;
+            pointer-events: none;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0.5; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .animate-slide-up {
+            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes fadeInScale {
+            from { transform: scale(0.94); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .animate-modal {
+            animation: fadeInScale 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Custom scrollbar for chat & modals */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(180, 145, 130, 0.35);
+            border-radius: 999px;
+        }
+
+        /* Allow text selection inside inputs */
+        input, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- ==================== LOBBY SCREEN ==================== -->
+    <div id="lobbyScreen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-[#fdf6f0] via-[#fae9e2] to-[#f2d7ce] overflow-y-auto">
+        <div class="w-full max-w-md glass-panel rounded-3xl p-6 sm:p-8 my-auto shadow-2xl border border-white/80">
+            <!-- Header -->
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 text-white shadow-lg mb-3">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <h1 class="font-serif-display text-3xl font-bold text-[#3b2822] tracking-tight">Our Photo Museum</h1>
+                <p class="text-sm text-[#7d6056] mt-1">Walk through your favorite memories together</p>
+            </div>
+
+            <!-- Avatar Preview & Customization -->
+            <div class="bg-white/65 rounded-2xl p-4 mb-5 border border-rose-100/80">
+                <div class="flex items-center gap-4">
+                    <div class="relative flex-shrink-0 w-16 h-16 rounded-2xl bg-[#fdf3ec] border border-amber-200/70 flex items-center justify-center shadow-inner">
+                        <canvas id="avatarPreviewCanvas" width="64" height="64" class="w-16 h-16"></canvas>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1">Your Name</label>
+                        <input id="playerNameInput" type="text" maxlength="16" placeholder="e.g. Alex or Maya"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-rose-200/90 text-[#3b2822] font-medium text-sm focus:outline-none focus:ring-2 focus:ring-rose-400/60 transition" />
+                    </div>
+                </div>
+
+                <!-- Color Picker -->
+                <div class="mt-3.5">
+                    <span class="block text-[11px] font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1.5">Avatar Color</span>
+                    <div id="colorPickerRow" class="flex items-center justify-between gap-2"></div>
+                </div>
+
+                <!-- Accessory Picker -->
+                <div class="mt-3">
+                    <span class="block text-[11px] font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1.5">Accessory</span>
+                    <div id="accessoryPickerRow" class="grid grid-cols-6 gap-1.5"></div>
+                </div>
+            </div>
+
+            <!-- Room Actions -->
+            <div class="space-y-3">
+                <button id="createRoomBtn"
+                    class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 active:scale-[0.98] text-white font-semibold shadow-lg shadow-rose-500/25 transition flex items-center justify-center gap-2">
+                    <span>✨ Create Our Museum</span>
+                </button>
+
+                <div class="relative flex items-center py-1">
+                    <div class="flex-grow border-t border-rose-200/80"></div>
+                    <span class="flex-shrink mx-3 text-xs font-medium text-[#9a7b6f]">or join with code</span>
+                    <div class="flex-grow border-t border-rose-200/80"></div>
+                </div>
+
+                <div class="flex gap-2">
+                    <input id="roomCodeInput" type="text" maxlength="4" placeholder="CODE"
+                        class="w-28 text-center uppercase tracking-widest font-bold text-base px-3 py-3 rounded-2xl bg-white border border-rose-200/90 text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/60 transition" />
+                    <button id="joinRoomBtn"
+                        class="flex-1 py-3 px-4 rounded-2xl bg-[#3b2822] hover:bg-[#2a1c18] active:scale-[0.98] text-amber-50 font-semibold shadow-md transition">
+                        Join Museum
+                    </button>
+                </div>
+            </div>
+
+            <!-- Connection status -->
+            <p id="lobbyStatus" class="text-center text-xs text-[#9a7b6f] mt-4 h-4"></p>
+        </div>
+    </div>
+
+    <!-- ==================== MUSEUM WORLD CANVAS ==================== -->
+    <div id="museumContainer" class="relative w-full h-full hidden">
+        <canvas id="museumCanvas"></canvas>
+
+        <!-- Floating Hearts Overlay (for Lightbox & Reactions) -->
+        <div id="floatingHeartsLayer" class="fixed inset-0 pointer-events-none z-40 overflow-hidden"></div>
+
+        <!-- ==================== TOP FLOATING HEADER ==================== -->
+        <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex items-start justify-between gap-2">
+            <!-- Room Code & Share -->
+            <div class="pointer-events-auto flex items-center gap-1.5 glass-panel rounded-full px-3 py-1.5">
+                <div class="flex items-center gap-1.5 pr-1 border-r border-rose-200/70">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-[#9a7b6f]">Room</span>
+                    <span id="hudRoomCode" class="font-bold text-sm tracking-widest text-[#3b2822]">----</span>
+                </div>
+                <button id="shareLinkBtn" title="Share Invite Link"
+                    class="flex items-center gap-1 px-2 py-1 rounded-full bg-rose-500/10 hover:bg-rose-500/20 active:scale-95 text-rose-700 text-xs font-semibold transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                    <span>Invite</span>
+                </button>
+            </div>
+
+            <!-- Live Presence Pill -->
+            <div class="pointer-events-auto glass-panel rounded-full px-3 py-1.5 flex items-center gap-2 max-w-[48vw]">
+                <span class="relative flex h-2.5 w-2.5 flex-shrink-0">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+                </span>
+                <span id="presenceText" class="text-xs font-semibold text-[#3b2822] truncate">Just you</span>
+            </div>
+        </header>
+
+        <!-- ==================== CONTEXTUAL FRAME ACTION PILL ==================== -->
+        <div id="contextActionWrap" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 hidden pointer-events-auto">
+            <button id="contextActionBtn"
+                class="glass-dark text-amber-50 px-5 py-2.5 rounded-full text-sm font-semibold shadow-xl flex items-center gap-2 active:scale-95 transition border border-amber-200/30">
+                <span id="contextActionIcon">🖼️</span>
+                <span id="contextActionLabel">View Photo</span>
+            </button>
+        </div>
+
+        <!-- ==================== COMPACT FLOATING JOYSTICK (BOTTOM-LEFT) ==================== -->
+        <div id="joystickZone" class="fixed bottom-24 left-4 z-20 w-24 h-24 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center touch-none opacity-75 hover:opacity-100 transition-opacity">
+            <div id="joystickKnob" class="w-10 h-10 rounded-full bg-white/75 shadow-md border border-rose-200/80 pointer-events-none transition-transform duration-75"></div>
+        </div>
+
+        <!-- ==================== BOTTOM HUD BAR ==================== -->
+        <nav class="fixed bottom-0 left-0 right-0 z-20 p-3 pb-4 sm:pb-5 pointer-events-none flex flex-col items-center gap-2">
+            <!-- Quick Emote Bar -->
+            <div class="pointer-events-auto glass-panel rounded-full px-2.5 py-1 flex items-center gap-1 shadow-md">
+                <button data-emote="❤️" class="emote-btn w-8 h-8 rounded-full hover:bg-rose-100 active:scale-125 transition text-lg flex items-center justify-center">❤️</button>
+                <button data-emote="😍" class="emote-btn w-8 h-8 rounded-full hover:bg-rose-100 active:scale-125 transition text-lg flex items-center justify-center">😍</button>
+                <button data-emote="😂" class="emote-btn w-8 h-8 rounded-full hover:bg-rose-100 active:scale-125 transition text-lg flex items-center justify-center">😂</button>
+                <button data-emote="🥺" class="emote-btn w-8 h-8 rounded-full hover:bg-rose-100 active:scale-125 transition text-lg flex items-center justify-center">🥺</button>
+                <button data-emote="😘" class="emote-btn w-8 h-8 rounded-full hover:bg-rose-100 active:scale-125 transition text-lg flex items-center justify-center">😘</button>
+            </div>
+
+            <!-- Main Action Dock -->
+            <div class="pointer-events-auto glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 shadow-xl">
+                <!-- Chat Button -->
+                <button id="openChatBtn"
+                    class="relative flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 hover:bg-white active:scale-95 text-[#3b2822] font-semibold text-xs sm:text-sm transition">
+                    <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    <span>Chat</span>
+                    <span id="chatUnreadBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow">0</span>
+                </button>
+
+                <!-- Hold Hands / Follow Button -->
+                <button id="holdHandsBtn"
+                    class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/80 hover:bg-white active:scale-95 text-[#3b2822] font-semibold text-xs sm:text-sm transition">
+                    <span id="holdHandsIcon">🤝</span>
+                    <span id="holdHandsLabel">Hold Hands</span>
+                </button>
+
+                <!-- Add Photo Button -->
+                <button id="addPhotoBtn"
+                    class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 active:scale-95 text-white font-semibold text-xs sm:text-sm shadow-md shadow-rose-500/20 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Add Photo</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- ==================== LIVE CHAT DRAWER ==================== -->
+        <div id="chatDrawer" class="fixed inset-x-0 bottom-0 z-30 hidden p-3 sm:p-4 pointer-events-none flex justify-center">
+            <div class="pointer-events-auto w-full max-w-md glass-panel rounded-3xl shadow-2xl flex flex-col max-h-[55dvh] animate-slide-up overflow-hidden border border-white/80">
+                <!-- Drawer Header -->
+                <div class="flex items-center justify-between px-4 py-3 border-b border-rose-200/60 bg-white/50">
+                    <div class="flex items-center gap-2">
+                        <span class="text-base">💬</span>
+                        <h3 class="font-semibold text-sm text-[#3b2822]">Museum Chat</h3>
+                    </div>
+                    <button id="closeChatBtn" class="w-8 h-8 rounded-full bg-rose-100/80 hover:bg-rose-200/80 text-[#3b2822] flex items-center justify-center transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Messages List -->
+                <div id="chatMessagesList" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 custom-scroll min-h-[160px]">
+                    <p class="text-center text-xs text-[#9a7b6f] py-6">Say hi to your partner! Messages also pop up above your avatar.</p>
+                </div>
+
+                <!-- Message Input -->
+                <form id="chatForm" class="p-2.5 border-t border-rose-200/60 bg-white/60 flex items-center gap-2">
+                    <input id="chatInput" type="text" maxlength="160" placeholder="Write something sweet..." autocomplete="off"
+                        class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white border border-rose-200/80 text-sm text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/50" />
+                    <button type="submit"
+                        class="px-4 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-semibold text-sm shadow transition">
+                        Send
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==================== UPLOAD MEMORY MODAL ==================== -->
+        <div id="uploadModal" class="fixed inset-0 z-40 hidden bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-md glass-panel rounded-3xl p-5 sm:p-6 shadow-2xl animate-modal max-h-[90dvh] overflow-y-auto custom-scroll">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="font-serif-display text-xl font-bold text-[#3b2822]">Hang a Memory</h2>
+                        <p id="uploadSlotLabel" class="text-xs text-[#8c6b5e]">Frame #1</p>
+                    </div>
+                    <button id="closeUploadBtn" class="w-8 h-8 rounded-full bg-rose-100/80 hover:bg-rose-200/80 text-[#3b2822] flex items-center justify-center">✕</button>
+                </div>
+
+                <form id="uploadForm" class="space-y-3.5">
+                    <!-- Image Picker -->
+                    <label class="block cursor-pointer">
+                        <div id="uploadPreviewBox" class="w-full h-48 rounded-2xl border-2 border-dashed border-rose-300 bg-white/60 flex flex-col items-center justify-center overflow-hidden relative hover:bg-white/80 transition">
+                            <img id="uploadPreviewImg" class="hidden w-full h-full object-contain bg-[#221a17]" alt="Preview" />
+                            <div id="uploadPlaceholder" class="text-center p-4">
+                                <div class="text-3xl mb-1">📸</div>
+                                <p class="text-sm font-semibold text-[#3b2822]">Tap to choose a photo</p>
+                                <p class="text-xs text-[#8c6b5e] mt-0.5">From your phone gallery</p>
+                            </div>
+                        </div>
+                        <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
+                    </label>
+
+                    <!-- Frame Selector -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1">Gallery Frame</label>
+                        <select id="uploadSlotSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-rose-200/90 text-sm text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/50"></select>
+                    </div>
+
+                    <!-- Title -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1">Title</label>
+                        <input id="photoTitleInput" type="text" maxlength="40" placeholder="e.g. Our First Sunset" required
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-rose-200/90 text-sm text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/50" />
+                    </div>
+
+                    <!-- Date / Place -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1">Date or Place</label>
+                        <input id="photoDateInput" type="text" maxlength="40" placeholder="e.g. Goa Beach • Oct 2025"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-rose-200/90 text-sm text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/50" />
+                    </div>
+
+                    <!-- Memory Note -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[#8c6b5e] mb-1">Memory Note</label>
+                        <textarea id="photoNoteInput" rows="2" maxlength="200" placeholder="Write a little note about this moment..."
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-rose-200/90 text-sm text-[#3b2822] focus:outline-none focus:ring-2 focus:ring-rose-400/50 resize-none"></textarea>
+                    </div>
+
+                    <button id="publishPhotoBtn" type="submit" disabled
+                        class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 disabled:opacity-45 text-white font-semibold shadow-lg transition active:scale-[0.98]">
+                        Hang in Museum ✨
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==================== GALLERY LIGHTBOX MODAL ==================== -->
+        <div id="lightboxModal" class="fixed inset-0 z-40 hidden bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="w-full max-w-md glass-panel rounded-3xl overflow-hidden shadow-2xl animate-modal max-h-[90dvh] flex flex-col">
+                <!-- Framed Photo Display -->
+                <div class="relative bg-[#1f1815] p-4 flex items-center justify-center">
+                    <button id="closeLightboxBtn" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center z-10">✕</button>
+                    <div class="p-2 bg-gradient-to-br from-[#d9b36c] via-[#f5dfa6] to-[#a87f3a] rounded-xl shadow-2xl">
+                        <div class="p-1.5 bg-[#fdfbf7] rounded-lg">
+                            <img id="lightboxImg" src="" alt="Memory" class="max-h-[42dvh] w-auto object-contain rounded" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Museum Plaque & Actions -->
+                <div class="p-5 overflow-y-auto custom-scroll">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h2 id="lightboxTitle" class="font-serif-display text-xl font-bold text-[#3b2822]">Untitled Memory</h2>
+                            <p id="lightboxMeta" class="text-xs font-medium text-[#8c6b5e] mt-0.5"></p>
+                        </div>
+                        <span id="lightboxHeartsCount" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">
+                            ❤️ 0
+                        </span>
+                    </div>
+
+                    <p id="lightboxNote" class="text-sm text-[#4f3b34] mt-3 leading-relaxed bg-white/60 rounded-xl p-3 border border-rose-100"></p>
+
+                    <div class="flex items-center gap-2 mt-4">
+                        <button id="sendLoveBtn"
+                            class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-95 text-white font-semibold text-sm shadow-md shadow-rose-500/25 transition flex items-center justify-center gap-1.5">
+                            <span>Send Love ❤️</span>
+                        </button>
+                        <button id="deletePhotoBtn"
+                            class="py-3 px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 active:scale-95 text-rose-700 font-semibold text-sm transition">
+                            Delete
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== CONFIRM DELETE MODAL (NO window.confirm) ==================== -->
+        <div id="confirmDeleteModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="w-full max-w-xs glass-panel rounded-3xl p-5 text-center shadow-2xl animate-modal">
+                <div class="text-3xl mb-2">🖼️</div>
+                <h3 class="font-bold text-base text-[#3b2822]">Remove this photo?</h3>
+                <p class="text-xs text-[#7d6056] mt-1">This will take the memory down from the museum wall for both of you.</p>
+                <div class="flex gap-2 mt-5">
+                    <button id="cancelDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-white border border-rose-200 text-sm font-semibold text-[#3b2822]">Cancel</button>
+                    <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-semibold shadow">Remove</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-xs px-4"></div>
+
+    <!-- ==================== APPLICATION LOGIC & FIREBASE ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, addDoc, updateDoc, onSnapshot, collection, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ============================================================
+        // 1. FIREBASE INITIALIZATION & AUTHENTICATION
+        // ============================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'our-photo-museum-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        const lobbyStatus = document.getElementById('lobbyStatus');
+
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                lobbyStatus.textContent = "Offline preview mode (Firebase config not found).";
+                return false;
+            }
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // RULE 3: Authenticate BEFORE any Firestore queries
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                lobbyStatus.textContent = "Connected & ready to enter ✨";
+                return true;
+            } catch (err) {
+                console.error("Firebase init error:", err);
+                lobbyStatus.textContent = "Connection issue. Please refresh.";
+                return false;
+            }
+        }
+
+        // ============================================================
+        // 2. AVATAR CUSTOMIZATION & LOBBY STATE
+        // ============================================================
+        const AVATAR_COLORS = [
+            { id: 'rose', hex: '#f472b6', dark: '#db2777' },
+            { id: 'coral', hex: '#fb7185', dark: '#e11d48' },
+            { id: 'amber', hex: '#fbbf24', dark: '#d97706' },
+            { id: 'sage', hex: '#34d399', dark: '#059669' },
+            { id: 'sky', hex: '#60a5fa', dark: '#2563eb' },
+            { id: 'lavender', hex: '#a78bfa', dark: '#7c3aed' }
+        ];
+
+        const ACCESSORIES = [
+            { id: 'none', label: 'None', icon: '○' },
+            { id: 'heart', label: 'Heart', icon: '❤️' },
+            { id: 'bow', label: 'Bow', icon: '🎀' },
+            { id: 'cap', label: 'Cap', icon: '🧢' },
+            { id: 'glasses', label: 'Glasses', icon: '👓' },
+            { id: 'crown', label: 'Crown', icon: '👑' }
+        ];
+
+        let selectedColor = AVATAR_COLORS[0].hex;
+        let selectedAccessory = 'heart';
+
+        // Render Color & Accessory pickers
+        const colorPickerRow = document.getElementById('colorPickerRow');
+        const accessoryPickerRow = document.getElementById('accessoryPickerRow');
+
+        function renderPickers() {
+            colorPickerRow.innerHTML = '';
+            AVATAR_COLORS.forEach(c => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-9 h-9 rounded-full transition transform active:scale-90 border-2 ${selectedColor === c.hex ? 'border-[#3b2822] scale-110 shadow-md' : 'border-white'}`;
+                btn.style.backgroundColor = c.hex;
+                btn.onclick = () => {
+                    selectedColor = c.hex;
+                    renderPickers();
+                    drawAvatarPreview();
+                };
+                colorPickerRow.appendChild(btn);
+            });
+
+            accessoryPickerRow.innerHTML = '';
+            ACCESSORIES.forEach(a => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.title = a.label;
+                btn.className = `h-9 rounded-xl text-base flex items-center justify-center transition active:scale-90 border ${selectedAccessory === a.id ? 'bg-rose-100 border-rose-400 shadow-sm scale-105' : 'bg-white/80 border-rose-100'}`;
+                btn.textContent = a.icon;
+                btn.onclick = () => {
+                    selectedAccessory = a.id;
+                    renderPickers();
+                    drawAvatarPreview();
+                };
+                accessoryPickerRow.appendChild(btn);
+            });
+        }
+
+        function drawAvatarPreview() {
+            const pCanvas = document.getElementById('avatarPreviewCanvas');
+            const pCtx = pCanvas.getContext('2d');
+            pCtx.clearRect(0, 0, 64, 64);
+            drawAvatarSprite(pCtx, 32, 42, selectedColor, selectedAccessory, 1, 0, 1.05);
+        }
+
+        // Check URL for ?room=CODE
+        const urlParams = new URLSearchParams(window.location.search);
+        const initialRoomParam = urlParams.get('room');
+        if (initialRoomParam) {
+            document.getElementById('roomCodeInput').value = initialRoomParam.toUpperCase().slice(0, 4);
+        }
+
+        // ============================================================
+        // 3. MUSEUM WORLD ARCHITECTURE (2.5D GALLERY)
+        // ============================================================
+        const WORLD_W = 2040;
+        const WORLD_H = 1360;
+
+        // Walls (collision boxes & 2.5D rendered walls)
+        // Each wall has a top cap, a front face, and a floor shadow
+        const WALLS = [
+            // North Main Wall
+            { x: 60, y: 40, w: 1920, h: 190, isOuter: true },
+            // Center Gallery Partition
+            { x: 440, y: 560, w: 1160, h: 150, isOuter: false },
+            // Lower Left Alcove Wall
+            { x: 180, y: 950, w: 600, h: 140, isOuter: false },
+            // Lower Right Alcove Wall
+            { x: 1260, y: 950, w: 600, h: 140, isOuter: false }
+        ];
+
+        // 14 Picture Frame Slots positioned cleanly on the front faces of walls
+        const FRAMES = [
+            // North Main Wall (6 frames)
+            { id: 0, x: 260, y: 145, w: 150, h: 112, viewX: 260, viewY: 285 },
+            { id: 1, x: 560, y: 145, w: 150, h: 112, viewX: 560, viewY: 285 },
+            { id: 2, x: 860, y: 145, w: 150, h: 112, viewX: 860, viewY: 285 },
+            { id: 3, x: 1180, y: 145, w: 150, h: 112, viewX: 1180, viewY: 285 },
+            { id: 4, x: 1480, y: 145, w: 150, h: 112, viewX: 1480, viewY: 285 },
+            { id: 5, x: 1780, y: 145, w: 150, h: 112, viewX: 1780, viewY: 285 },
+
+            // Center Partition Wall (4 frames)
+            { id: 6, x: 600, y: 635, w: 150, h: 112, viewX: 600, viewY: 765 },
+            { id: 7, x: 880, y: 635, w: 150, h: 112, viewX: 880, viewY: 765 },
+            { id: 8, x: 1160, y: 635, w: 150, h: 112, viewX: 1160, viewY: 765 },
+            { id: 9, x: 1440, y: 635, w: 150, h: 112, viewX: 1440, viewY: 765 },
+
+            // Lower Left Alcove (2 frames)
+            { id: 10, x: 350, y: 1020, w: 150, h: 112, viewX: 350, viewY: 1145 },
+            { id: 11, x: 610, y: 1020, w: 150, h: 112, viewX: 610, viewY: 1145 },
+
+            // Lower Right Alcove (2 frames)
+            { id: 12, x: 1430, y: 1020, w: 150, h: 112, viewX: 1430, viewY: 1145 },
+            { id: 13, x: 1690, y: 1020, w: 150, h: 112, viewX: 1690, viewY: 1145 }
+        ];
+
+        // Decor: Potted Plants & Museum Benches
+        const PLANTS = [
+            { x: 115, y: 255 }, { x: 1925, y: 255 },
+            { x: 405, y: 715 }, { x: 1635, y: 715 },
+            { x: 140, y: 1100 }, { x: 1900, y: 1100 },
+            { x: 830, y: 1100 }, { x: 1210, y: 1100 }
+        ];
+
+        const BENCHES = [
+            { x: 710, y: 400, w: 160, h: 46 },
+            { x: 1330, y: 400, w: 160, h: 46 },
+            { x: 1020, y: 860, w: 180, h: 46 }
+        ];
+
+        // ============================================================
+        // 4. MULTIPLAYER & GAME STATE
+        // ============================================================
+        let roomCode = '';
+        let myName = '';
+        let isHoldingHands = false;
+        let chatOpen = false;
+        let unreadCount = 0;
+        let activeLightboxSlot = null;
+        let pendingCompressedImage = null;
+
+        // Local Player State
+        const localPlayer = {
+            x: 1020,
+            y: 1210,
+            targetX: null,
+            targetY: null,
+            facing: 1,
+            walkCycle: 0,
+            speed: 230, // px per second
+            speech: '',
+            speechUntil: 0
+        };
+
+        // Remote Players Map: userId -> { name, color, accessory, x, y, targetX, targetY, facing, walkCycle, speech, speechUntil, lastSeen, lastEmoteTime }
+        const remotePlayers = new Map();
+
+        // Uploaded Photos Map: slotIndex -> { ...docData, imgObj }
+        const galleryPhotos = new Map();
+
+        // Visual Effects
+        const tapRipples = [];
+        const floatingEmotes = []; // { x, y, emoji, born, duration }
+        const chatMessages = [];
+        const seenMessageIds = new Set();
+
+        // Camera
+        const camera = { x: 1020, y: 1210 };
+
+        // Input state
+        const keysPressed = new Set();
+        const joystick = { active: false, dx: 0, dy: 0 };
+
+        // Unsubscribe handles
+        let unsubPlayers = null;
+        let unsubPhotos = null;
+        let unsubMessages = null;
+        let lastSyncTime = 0;
+
+        // ============================================================
+        // 5. TOASTS & UI HELPERS
+        // ============================================================
+        function showToast(message) {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = 'glass-dark text-amber-50 text-xs font-medium px-4 py-2.5 rounded-full shadow-lg animate-modal text-center';
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => el.remove(), 300);
+            }, 2800);
+        }
+
+        function spawnUIHearts(count = 6) {
+            const layer = document.getElementById('floatingHeartsLayer');
+            const emojis = ['❤️', '💖', '💕', '✨'];
+            for (let i = 0; i < count; i++) {
+                setTimeout(() => {
+                    const span = document.createElement('span');
+                    span.className = 'floating-heart-ui fixed text-2xl';
+                    span.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+                    span.style.left = (25 + Math.random() * 50) + 'vw';
+                    span.style.bottom = (18 + Math.random() * 15) + 'vh';
+                    layer.appendChild(span);
+                    setTimeout(() => span.remove(), 1700);
+                }, i * 110);
+            }
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) {
+                code += chars[Math.floor(Math.random() * chars.length)];
+            }
+            return code;
+        }
+
+        // ============================================================
+        // 6. ENTERING A ROOM & FIRESTORE REAL-TIME SYNC
+        // ============================================================
+        async function enterMuseum(code) {
+            const nameInput = document.getElementById('playerNameInput').value.trim();
+            if (!nameInput) {
+                showToast("Please enter your name first 💕");
+                document.getElementById('playerNameInput').focus();
+                return;
+            }
+            if (!code || code.length < 3) {
+                showToast("Please enter a valid room code");
+                return;
+            }
+
+            myName = nameInput;
+            roomCode = code.toUpperCase();
+
+            // Update UI
+            document.getElementById('hudRoomCode').textContent = roomCode;
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            document.getElementById('museumContainer').classList.remove('hidden');
+
+            // Resize canvas now that container is visible
+            resizeCanvas();
+
+            // Update URL cleanly without reload (if permitted)
+            try {
+                const newUrl = new URL(window.location.href);
+                newUrl.searchParams.set('room', roomCode);
+                window.history.replaceState({}, '', newUrl.toString());
+            } catch (e) { /* Ignore in sandboxed iframes */ }
+
+            // Start Firestore listeners if connected
+            if (db && currentUser) {
+                await syncMyPlayer(true);
+                subscribeToMuseum();
+            }
+
+            showToast(`Welcome to Museum ${roomCode} ✨`);
+        }
+
+        async function syncMyPlayer(force = false, extraFields = {}) {
+            if (!db || !currentUser || !roomCode) return;
+            const now = Date.now();
+            if (!force && now - lastSyncTime < 100) return;
+            lastSyncTime = now;
+
+            try {
+                const playerDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'museum_players', `${roomCode}_${currentUser.uid}`);
+                await setDoc(playerDocRef, {
+                    roomCode,
+                    userId: currentUser.uid,
+                    name: myName,
+                    color: selectedColor,
+                    accessory: selectedAccessory,
+                    x: Math.round(localPlayer.x),
+                    y: Math.round(localPlayer.y),
+                    facing: localPlayer.facing,
+                    holdingHands: isHoldingHands,
+                    lastSeen: now,
+                    ...extraFields
+                }, { merge: true });
+            } catch (err) {
+                console.error("Sync player error:", err);
+            }
+        }
+
+        function subscribeToMuseum() {
+            if (!db || !currentUser) return;
+
+            // 1. Players Listener (RULE 1 & 2: strict path, simple collection query, filter in JS)
+            const playersCol = collection(db, 'artifacts', appId, 'public', 'data', 'museum_players');
+            unsubPlayers = onSnapshot(playersCol, (snapshot) => {
+                const now = Date.now();
+                const activeNames = [myName];
+
+                snapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    if (data.roomCode !== roomCode) return;
+                    if (data.userId === currentUser.uid) return;
+                    // Ignore stale players (> 5 minutes inactive)
+                    if (data.lastSeen && now - data.lastSeen > 300000) return;
+
+                    activeNames.push(data.name);
+
+                    let existing = remotePlayers.get(data.userId);
+                    if (!existing) {
+                        existing = {
+                            userId: data.userId,
+                            name: data.name,
+                            color: data.color || '#60a5fa',
+                            accessory: data.accessory || 'none',
+                            x: data.x || 1020,
+                            y: data.y || 1210,
+                            targetX: data.x || 1020,
+                            targetY: data.y || 1210,
+                            facing: data.facing || 1,
+                            walkCycle: 0,
+                            speech: '',
+                            speechUntil: 0,
+                            lastEmoteTime: data.emoteTime || 0,
+                            lastSpeechTime: data.speechTime || 0
+                        };
+                        remotePlayers.set(data.userId, existing);
+                        showToast(`${data.name} joined the museum! 💕`);
+                    } else {
+                        existing.name = data.name;
+                        existing.color = data.color || existing.color;
+                        existing.accessory = data.accessory || existing.accessory;
+                        existing.targetX = data.x ?? existing.targetX;
+                        existing.targetY = data.y ?? existing.targetY;
+                        existing.facing = data.facing ?? existing.facing;
+                    }
+
+                    // Check for new emote from partner
+                    if (data.emote && data.emoteTime && data.emoteTime > existing.lastEmoteTime) {
+                        existing.lastEmoteTime = data.emoteTime;
+                        floatingEmotes.push({
+                            x: existing.x,
+                            y: existing.y - 52,
+                            emoji: data.emote,
+                            born: performance.now(),
+                            duration: 1800
+                        });
+                    }
+
+                    // Check for new speech bubble from partner
+                    if (data.speech && data.speechTime && data.speechTime > existing.lastSpeechTime) {
+                        existing.lastSpeechTime = data.speechTime;
+                        existing.speech = data.speech;
+                        existing.speechUntil = performance.now() + 5000;
+                    }
+                });
+
+                updatePresenceUI(activeNames);
+            }, (err) => console.error("Players snapshot error:", err));
+
+            // 2. Photos Listener
+            const photosCol = collection(db, 'artifacts', appId, 'public', 'data', 'museum_photos');
+            let initialPhotosLoaded = false;
+            unsubPhotos = onSnapshot(photosCol, (snapshot) => {
+                const currentSlots = new Set();
+
+                snapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    if (data.roomCode !== roomCode) return;
+
+                    const slot = data.slotIndex;
+                    currentSlots.add(slot);
+
+                    const existing = galleryPhotos.get(slot);
+                    // Detect new heart reaction
+                    if (existing && data.hearts > (existing.hearts || 0)) {
+                        spawnUIHearts(5);
+                        if (activeLightboxSlot === slot) {
+                            document.getElementById('lightboxHeartsCount').textContent = `❤️ ${data.hearts}`;
+                        }
+                    }
+
+                    if (!existing || existing.imageData !== data.imageData) {
+                        const img = new Image();
+                        img.src = data.imageData;
+                        galleryPhotos.set(slot, { ...data, imgObj: img });
+                        if (initialPhotosLoaded && data.uploaderId !== currentUser.uid) {
+                            showToast(`New memory hung: "${data.title}" 🖼️`);
+                        }
+                    } else {
+                        existing.title = data.title;
+                        existing.datePlace = data.datePlace;
+                        existing.note = data.note;
+                        existing.hearts = data.hearts || 0;
+                    }
+                });
+
+                // Remove deleted photos
+                for (const key of galleryPhotos.keys()) {
+                    if (!currentSlots.has(key)) {
+                        galleryPhotos.delete(key);
+                        if (activeLightboxSlot === key) {
+                            closeLightbox();
+                        }
+                    }
+                }
+                initialPhotosLoaded = true;
+            }, (err) => console.error("Photos snapshot error:", err));
+
+            // 3. Chat Messages Listener
+            const msgsCol = collection(db, 'artifacts', appId, 'public', 'data', 'museum_messages');
+            let initialMsgsLoaded = false;
+            unsubMessages = onSnapshot(msgsCol, (snapshot) => {
+                const roomMsgs = [];
+                snapshot.forEach(docSnap => {
+                    const data = docSnap.data();
+                    if (data.roomCode === roomCode) {
+                        roomMsgs.push({ id: docSnap.id, ...data });
+                    }
+                });
+
+                // Sort in JS memory (RULE 2)
+                roomMsgs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                let addedNew = false;
+                roomMsgs.forEach(m => {
+                    if (!seenMessageIds.has(m.id)) {
+                        seenMessageIds.add(m.id);
+                        chatMessages.push(m);
+                        if (initialMsgsLoaded && m.senderId !== currentUser.uid && !chatOpen) {
+                            unreadCount++;
+                            addedNew = true;
+                        }
+                    }
+                });
+
+                if (addedNew) updateUnreadBadge();
+                renderChatMessages();
+                initialMsgsLoaded = true;
+            }, (err) => console.error("Messages snapshot error:", err));
+        }
+
+        function updatePresenceUI(names) {
+            const el = document.getElementById('presenceText');
+            if (names.length <= 1) {
+                el.textContent = `${myName} (waiting for partner)`;
+            } else {
+                el.textContent = names.join(' & ');
+            }
+        }
+
+        // ============================================================
+        // 7. CANVAS SETUP, INPUTS & COLLISION
+        // ============================================================
+        const canvas = document.getElementById('museumCanvas');
+        const ctx = canvas.getContext('2d');
+        let viewW = window.innerWidth;
+        let viewH = window.innerHeight;
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            viewW = window.innerWidth;
+            viewH = window.innerHeight;
+            canvas.width = viewW * dpr;
+            canvas.height = viewH * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function isBlocked(x, y) {
+            // Outer museum bounds
+            if (x < 95 || x > WORLD_W - 95 || y < 235 || y > WORLD_H - 60) return true;
+            // Inner walls (allow walking slightly close to front face, block wall body)
+            for (const w of WALLS) {
+                if (w.isOuter) continue;
+                if (x > w.x - 22 && x < w.x + w.w + 22 && y > w.y - 10 && y < w.y + w.h + 18) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Tap-to-Walk & Tap-on-Frame
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+
+            // Convert screen coords to world coords
+            const wx = sx + camera.x - viewW / 2;
+            const wy = sy + camera.y - viewH / 2;
+
+            // Check if user tapped on a picture frame
+            for (const f of FRAMES) {
+                if (wx >= f.x - f.w / 2 - 12 && wx <= f.x + f.w / 2 + 12 &&
+                    wy >= f.y - f.h / 2 - 12 && wy <= f.y + f.h / 2 + 24) {
+                    if (galleryPhotos.has(f.id)) {
+                        openLightbox(f.id);
+                    } else {
+                        openUploadModal(f.id);
+                    }
+                    return;
+                }
+            }
+
+            // Otherwise, set tap-to-walk target
+            if (isHoldingHands) toggleHoldHands(false);
+            localPlayer.targetX = Math.max(95, Math.min(WORLD_W - 95, wx));
+            localPlayer.targetY = Math.max(245, Math.min(WORLD_H - 65, wy));
+
+            tapRipples.push({
+                x: localPlayer.targetX,
+                y: localPlayer.targetY,
+                born: performance.now()
+            });
+        });
+
+        // Keyboard controls (WASD / Arrows)
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+            const k = e.key.toLowerCase();
+            if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                keysPressed.add(k);
+                localPlayer.targetX = null;
+                localPlayer.targetY = null;
+                if (isHoldingHands) toggleHoldHands(false);
+            }
+        });
+        window.addEventListener('keyup', (e) => keysPressed.delete(e.key.toLowerCase()));
+
+        // Compact Floating Touch Joystick
+        const joystickZone = document.getElementById('joystickZone');
+        const joystickKnob = document.getElementById('joystickKnob');
+        let joyCenter = { x: 0, y: 0 };
+
+        joystickZone.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            joystickZone.setPointerCapture(e.pointerId);
+            const rect = joystickZone.getBoundingClientRect();
+            joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            joystick.active = true;
+            localPlayer.targetX = null;
+            localPlayer.targetY = null;
+            if (isHoldingHands) toggleHoldHands(false);
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        joystickZone.addEventListener('pointermove', (e) => {
+            if (!joystick.active) return;
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        function endJoystick() {
+            joystick.active = false;
+            joystick.dx = 0;
+            joystick.dy = 0;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+        joystickZone.addEventListener('pointerup', endJoystick);
+        joystickZone.addEventListener('pointercancel', endJoystick);
+
+        function updateJoystick(cx, cy) {
+            const maxR = 32;
+            let dx = cx - joyCenter.x;
+            let dy = cy - joyCenter.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystick.dx = dx / maxR;
+            joystick.dy = dy / maxR;
+        }
+
+        // ============================================================
+        // 8. PHOTO UPLOAD & CLIENT-SIDE COMPRESSION
+        // ============================================================
+        const uploadModal = document.getElementById('uploadModal');
+        const photoFileInput = document.getElementById('photoFileInput');
+        const uploadPreviewImg = document.getElementById('uploadPreviewImg');
+        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+        const uploadSlotSelect = document.getElementById('uploadSlotSelect');
+        const publishPhotoBtn = document.getElementById('publishPhotoBtn');
+
+        function populateSlotSelect(preferredSlot = null) {
+            uploadSlotSelect.innerHTML = '';
+            let firstEmpty = null;
+            FRAMES.forEach(f => {
+                const occupied = galleryPhotos.has(f.id);
+                if (!occupied && firstEmpty === null) firstEmpty = f.id;
+                const opt = document.createElement('option');
+                opt.value = f.id;
+                opt.textContent = occupied
+                    ? `Frame #${f.id + 1} (Replace: ${galleryPhotos.get(f.id).title})`
+                    : `Frame #${f.id + 1} (Empty)`;
+                uploadSlotSelect.appendChild(opt);
+            });
+            const chosen = preferredSlot !== null ? preferredSlot : (firstEmpty !== null ? firstEmpty : 0);
+            uploadSlotSelect.value = chosen;
+            document.getElementById('uploadSlotLabel').textContent = `Frame #${Number(chosen) + 1}`;
+        }
+
+        uploadSlotSelect.addEventListener('change', () => {
+            document.getElementById('uploadSlotLabel').textContent = `Frame #${Number(uploadSlotSelect.value) + 1}`;
+        });
+
+        function openUploadModal(slotId = null) {
+            pendingCompressedImage = null;
+            photoFileInput.value = '';
+            uploadPreviewImg.classList.add('hidden');
+            uploadPlaceholder.classList.remove('hidden');
+            document.getElementById('photoTitleInput').value = '';
+            document.getElementById('photoDateInput').value = '';
+            document.getElementById('photoNoteInput').value = '';
+            publishPhotoBtn.disabled = true;
+            populateSlotSelect(slotId);
+            uploadModal.classList.remove('hidden');
+        }
+
+        document.getElementById('addPhotoBtn').onclick = () => openUploadModal(null);
+        document.getElementById('closeUploadBtn').onclick = () => uploadModal.classList.add('hidden');
+
+        // Client-side compression (max 720px, JPEG 0.72)
+        photoFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 720;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const offCanvas = document.createElement('canvas');
+                    offCanvas.width = w;
+                    offCanvas.height = h;
+                    const offCtx = offCanvas.getContext('2d');
+                    offCtx.drawImage(img, 0, 0, w, h);
+
+                    pendingCompressedImage = offCanvas.toDataURL('image/jpeg', 0.72);
+                    uploadPreviewImg.src = pendingCompressedImage;
+                    uploadPreviewImg.classList.remove('hidden');
+                    uploadPlaceholder.classList.add('hidden');
+                    publishPhotoBtn.disabled = false;
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!pendingCompressedImage) return;
+
+            const slotIndex = Number(uploadSlotSelect.value);
+            const title = document.getElementById('photoTitleInput').value.trim() || 'Our Memory';
+            const datePlace = document.getElementById('photoDateInput').value.trim();
+            const note = document.getElementById('photoNoteInput').value.trim();
+
+            publishPhotoBtn.disabled = true;
+            publishPhotoBtn.textContent = 'Hanging...';
+
+            const photoPayload = {
+                roomCode,
+                slotIndex,
+                imageData: pendingCompressedImage,
+                title,
+                datePlace,
+                note,
+                uploaderName: myName,
+                uploaderId: currentUser ? currentUser.uid : 'local',
+                hearts: 0,
+                createdAt: Date.now()
+            };
+
+            try {
+                if (db && currentUser) {
+                    const photoRef = doc(db, 'artifacts', appId, 'public', 'data', 'museum_photos', `${roomCode}_slot_${slotIndex}`);
+                    await setDoc(photoRef, photoPayload);
+                } else {
+                    const img = new Image();
+                    img.src = pendingCompressedImage;
+                    galleryPhotos.set(slotIndex, { ...photoPayload, imgObj: img });
+                }
+                uploadModal.classList.add('hidden');
+                showToast(`Hung "${title}" in Frame #${slotIndex + 1}! ✨`);
+            } catch (err) {
+                console.error("Upload photo error:", err);
+                showToast("Couldn't upload photo. Try a smaller image.");
+            } finally {
+                publishPhotoBtn.disabled = false;
+                publishPhotoBtn.textContent = 'Hang in Museum ✨';
+            }
+        });
+
+        // ============================================================
+        // 9. GALLERY LIGHTBOX & REACTIONS
+        // ============================================================
+        const lightboxModal = document.getElementById('lightboxModal');
+
+        function openLightbox(slotId) {
+            const photo = galleryPhotos.get(slotId);
+            if (!photo) return;
+            activeLightboxSlot = slotId;
+
+            document.getElementById('lightboxImg').src = photo.imageData;
+            document.getElementById('lightboxTitle').textContent = photo.title;
+            const metaParts = [];
+            if (photo.datePlace) metaParts.push(photo.datePlace);
+            metaParts.push(`Hung by ${photo.uploaderName}`);
+            document.getElementById('lightboxMeta').textContent = metaParts.join(' • ');
+
+            const noteEl = document.getElementById('lightboxNote');
+            if (photo.note) {
+                noteEl.textContent = photo.note;
+                noteEl.classList.remove('hidden');
+            } else {
+                noteEl.classList.add('hidden');
+            }
+
+            document.getElementById('lightboxHeartsCount').textContent = `❤️ ${photo.hearts || 0}`;
+            lightboxModal.classList.remove('hidden');
+        }
+
+        function closeLightbox() {
+            activeLightboxSlot = null;
+            lightboxModal.classList.add('hidden');
+        }
+
+        document.getElementById('closeLightboxBtn').onclick = closeLightbox;
+        lightboxModal.addEventListener('click', (e) => {
+            if (e.target === lightboxModal) closeLightbox();
+        });
+
+        document.getElementById('sendLoveBtn').onclick = async () => {
+            if (activeLightboxSlot === null) return;
+            spawnUIHearts(7);
+            const photo = galleryPhotos.get(activeLightboxSlot);
+            if (!photo) return;
+
+            if (db && currentUser) {
+                try {
+                    const photoRef = doc(db, 'artifacts', appId, 'public', 'data', 'museum_photos', `${roomCode}_slot_${activeLightboxSlot}`);
+                    await updateDoc(photoRef, { hearts: increment(1) });
+                } catch (err) {
+                    console.error("Heart error:", err);
+                }
+            } else {
+                photo.hearts = (photo.hearts || 0) + 1;
+                document.getElementById('lightboxHeartsCount').textContent = `❤️ ${photo.hearts}`;
+            }
+        };
+
+        // Custom Confirm Delete Modal
+        const confirmDeleteModal = document.getElementById('confirmDeleteModal');
+        document.getElementById('deletePhotoBtn').onclick = () => {
+            if (activeLightboxSlot !== null) confirmDeleteModal.classList.remove('hidden');
+        };
+        document.getElementById('cancelDeleteBtn').onclick = () => confirmDeleteModal.classList.add('hidden');
+        document.getElementById('confirmDeleteBtn').onclick = async () => {
+            const slotToDelete = activeLightboxSlot;
+            confirmDeleteModal.classList.add('hidden');
+            closeLightbox();
+
+            if (slotToDelete === null) return;
+            if (db && currentUser) {
+                try {
+                    const photoRef = doc(db, 'artifacts', appId, 'public', 'data', 'museum_photos', `${roomCode}_slot_${slotToDelete}`);
+                    await deleteDoc(photoRef);
+                    showToast("Photo removed from wall");
+                } catch (err) {
+                    console.error("Delete photo error:", err);
+                }
+            } else {
+                galleryPhotos.delete(slotToDelete);
+                showToast("Photo removed from wall");
+            }
+        };
+
+        // ============================================================
+        // 10. LIVE CHAT, EMOTES, HOLD HANDS & SHARE
+        // ============================================================
+        const chatDrawer = document.getElementById('chatDrawer');
+        const chatMessagesList = document.getElementById('chatMessagesList');
+        const chatUnreadBadge = document.getElementById('chatUnreadBadge');
+
+        function updateUnreadBadge() {
+            if (unreadCount > 0) {
+                chatUnreadBadge.textContent = unreadCount > 9 ? '9+' : unreadCount;
+                chatUnreadBadge.classList.remove('hidden');
+            } else {
+                chatUnreadBadge.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('openChatBtn').onclick = () => {
+            chatOpen = true;
+            unreadCount = 0;
+            updateUnreadBadge();
+            chatDrawer.classList.remove('hidden');
+            chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+        };
+
+        document.getElementById('closeChatBtn').onclick = () => {
+            chatOpen = false;
+            chatDrawer.classList.add('hidden');
+        };
+
+        function renderChatMessages() {
+            if (chatMessages.length === 0) return;
+            chatMessagesList.innerHTML = '';
+            chatMessages.forEach(m => {
+                const isMe = currentUser ? m.senderId === currentUser.uid : m.senderName === myName;
+                const row = document.createElement('div');
+                row.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+                const bubble = document.createElement('div');
+                bubble.className = `max-w-[82%] px-3.5 py-2 rounded-2xl text-sm shadow-sm ${
+                    isMe
+                        ? 'bg-gradient-to-br from-rose-500 to-rose-400 text-white rounded-br-sm'
+                        : 'bg-white text-[#3b2822] border border-rose-100 rounded-bl-sm'
+                }`;
+                bubble.textContent = m.text;
+
+                const meta = document.createElement('span');
+                meta.className = 'text-[10px] text-[#9a7b6f] mt-0.5 px-1';
+                meta.textContent = isMe ? 'You' : m.senderName;
+
+                row.appendChild(bubble);
+                row.appendChild(meta);
+                chatMessagesList.appendChild(row);
+            });
+            chatMessagesList.scrollTop = chatMessagesList.scrollHeight;
+        }
+
+        document.getElementById('chatForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+
+            // Show speech bubble above local avatar immediately
+            localPlayer.speech = text;
+            localPlayer.speechUntil = performance.now() + 5000;
+
+            const now = Date.now();
+            if (db && currentUser) {
+                try {
+                    const msgsCol = collection(db, 'artifacts', appId, 'public', 'data', 'museum_messages');
+                    await addDoc(msgsCol, {
+                        roomCode,
+                        senderId: currentUser.uid,
+                        senderName: myName,
+                        senderColor: selectedColor,
+                        text,
+                        createdAt: now
+                    });
+                    await syncMyPlayer(true, { speech: text, speechTime: now });
+                } catch (err) {
+                    console.error("Send chat error:", err);
+                }
+            } else {
+                chatMessages.push({ senderName: myName, text, createdAt: now });
+                renderChatMessages();
+            }
+        });
+
+        // Quick Emotes
+        document.querySelectorAll('.emote-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const emoji = btn.dataset.emote;
+                floatingEmotes.push({
+                    x: localPlayer.x,
+                    y: localPlayer.y - 52,
+                    emoji,
+                    born: performance.now(),
+                    duration: 1800
+                });
+                syncMyPlayer(true, { emote: emoji, emoteTime: Date.now() });
+            });
+        });
+
+        // Hold Hands / Follow Toggle
+        const holdHandsBtn = document.getElementById('holdHandsBtn');
+        const holdHandsLabel = document.getElementById('holdHandsLabel');
+
+        function toggleHoldHands(forceState = null) {
+            if (forceState === null && remotePlayers.size === 0) {
+                showToast("Invite your partner first to hold hands! 💕");
+                return;
+            }
+            isHoldingHands = forceState !== null ? forceState : !isHoldingHands;
+            if (isHoldingHands) {
+                holdHandsBtn.classList.remove('bg-white/80', 'text-[#3b2822]');
+                holdHandsBtn.classList.add('bg-rose-500', 'text-white', 'shadow-md');
+                holdHandsLabel.textContent = 'Holding Hands';
+                showToast("Walking hand-in-hand 💕");
+            } else {
+                holdHandsBtn.classList.add('bg-white/80', 'text-[#3b2822]');
+                holdHandsBtn.classList.remove('bg-rose-500', 'text-white', 'shadow-md');
+                holdHandsLabel.textContent = 'Hold Hands';
+            }
+            syncMyPlayer(true);
+        }
+        holdHandsBtn.onclick = () => toggleHoldHands();
+
+        // Share Invite Link (uses navigator.share or document.execCommand('copy'))
+        document.getElementById('shareLinkBtn').onclick = async () => {
+            const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Our Photo Museum',
+                        text: `Join me in Our Photo Museum! Room code: ${roomCode}`,
+                        url: shareUrl
+                    });
+                    return;
+                } catch (e) { /* User cancelled or unsupported */ }
+            }
+            // Fallback: copy via execCommand('copy')
+            const tempInput = document.createElement('input');
+            tempInput.value = shareUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`Invite link copied! (Code: ${roomCode}) 💌`);
+            } catch (e) {
+                showToast(`Share room code: ${roomCode}`);
+            }
+            document.body.removeChild(tempInput);
+        };
+
+        // Contextual Action Button
+        const contextActionWrap = document.getElementById('contextActionWrap');
+        const contextActionBtn = document.getElementById('contextActionBtn');
+        const contextActionIcon = document.getElementById('contextActionIcon');
+        const contextActionLabel = document.getElementById('contextActionLabel');
+        let nearestFrameId = null;
+
+        contextActionBtn.onclick = () => {
+            if (nearestFrameId === null) return;
+            if (galleryPhotos.has(nearestFrameId)) {
+                openLightbox(nearestFrameId);
+            } else {
+                openUploadModal(nearestFrameId);
+            }
+        };
+
+        // ============================================================
+        // 11. GAME LOOP: UPDATE & 2.5D RENDERING
+        // ============================================================
+        let lastFrameTime = performance.now();
+
+        function update(dt, now) {
+            let vx = 0;
+            let vy = 0;
+
+            // 1. Keyboard movement
+            if (keysPressed.has('w') || keysPressed.has('arrowup')) vy -= 1;
+            if (keysPressed.has('s') || keysPressed.has('arrowdown')) vy += 1;
+            if (keysPressed.has('a') || keysPressed.has('arrowleft')) vx -= 1;
+            if (keysPressed.has('d') || keysPressed.has('arrowright')) vx += 1;
+
+            // 2. Joystick movement
+            if (joystick.active) {
+                vx = joystick.dx;
+                vy = joystick.dy;
+            }
+
+            // 3. Hold Hands / Follow partner
+            if (isHoldingHands && remotePlayers.size > 0) {
+                const partner = remotePlayers.values().next().value;
+                const desiredX = partner.x + (partner.x > WORLD_W - 160 ? -44 : 44);
+                const desiredY = partner.y + 4;
+                const dx = desiredX - localPlayer.x;
+                const dy = desiredY - localPlayer.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 8) {
+                    vx = dx / dist;
+                    vy = dy / dist;
+                }
+            }
+            // 4. Tap-to-walk target
+            else if (vx === 0 && vy === 0 && localPlayer.targetX !== null && localPlayer.targetY !== null) {
+                const dx = localPlayer.targetX - localPlayer.x;
+                const dy = localPlayer.targetY - localPlayer.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 8) {
+                    vx = dx / dist;
+                    vy = dy / dist;
+                } else {
+                    localPlayer.targetX = null;
+                    localPlayer.targetY = null;
+                }
+            }
+
+            // Apply movement with simple axis-separated collision
+            const mag = Math.hypot(vx, vy);
+            if (mag > 0.05) {
+                const nx = vx / (mag > 1 ? mag : 1);
+                const ny = vy / (mag > 1 ? mag : 1);
+                const stepX = nx * localPlayer.speed * dt;
+                const stepY = ny * localPlayer.speed * dt;
+
+                if (!isBlocked(localPlayer.x + stepX, localPlayer.y)) {
+                    localPlayer.x += stepX;
+                }
+                if (!isBlocked(localPlayer.x, localPlayer.y + stepY)) {
+                    localPlayer.y += stepY;
+                }
+
+                if (Math.abs(nx) > 0.1) localPlayer.facing = nx > 0 ? 1 : -1;
+                localPlayer.walkCycle += dt * 10;
+                syncMyPlayer(false);
+            } else {
+                localPlayer.walkCycle = 0;
+            }
+
+            // Smoothly interpolate remote players
+            remotePlayers.forEach(p => {
+                const dx = p.targetX - p.x;
+                const dy = p.targetY - p.y;
+                if (Math.hypot(dx, dy) > 1.5) {
+                    p.x += dx * Math.min(1, dt * 8);
+                    p.y += dy * Math.min(1, dt * 8);
+                    p.walkCycle += dt * 10;
+                } else {
+                    p.walkCycle = 0;
+                }
+            });
+
+            // Smooth camera follow
+            const camLerp = Math.min(1, dt * 6);
+            camera.x += (localPlayer.x - camera.x) * camLerp;
+            camera.y += (localPlayer.y - camera.y) * camLerp;
+
+            // Clamp camera to world edges when viewport is smaller than world
+            if (viewW < WORLD_W) {
+                camera.x = Math.max(viewW / 2, Math.min(WORLD_W - viewW / 2, camera.x));
+            } else {
+                camera.x = WORLD_W / 2;
+            }
+            if (viewH < WORLD_H) {
+                camera.y = Math.max(viewH / 2, Math.min(WORLD_H - viewH / 2, camera.y));
+            } else {
+                camera.y = WORLD_H / 2;
+            }
+
+            // Check proximity to frames for contextual button
+            let closest = null;
+            let closestDist = 115;
+            for (const f of FRAMES) {
+                const d = Math.hypot(localPlayer.x - f.viewX, localPlayer.y - f.viewY);
+                if (d < closestDist) {
+                    closestDist = d;
+                    closest = f;
+                }
+            }
+
+            if (closest) {
+                nearestFrameId = closest.id;
+                const photo = galleryPhotos.get(closest.id);
+                contextActionIcon.textContent = photo ? '🖼️' : '➕';
+                contextActionLabel.textContent = photo ? `View: ${photo.title}` : `Hang Photo in Frame #${closest.id + 1}`;
+                contextActionWrap.classList.remove('hidden');
+            } else {
+                nearestFrameId = null;
+                contextActionWrap.classList.add('hidden');
+            }
+        }
+
+        function render(now) {
+            ctx.clearRect(0, 0, viewW, viewH);
+
+            ctx.save();
+            ctx.translate(Math.round(viewW / 2 - camera.x), Math.round(viewH / 2 - camera.y));
+
+            // 1. Warm Polished Wood Floor
+            drawWoodFloor();
+
+            // 2. Entrance Welcome Rug
+            drawWelcomeRug(1020, 1215);
+
+            // 3. Tap-to-walk ripples
+            for (let i = tapRipples.length - 1; i >= 0; i--) {
+                const r = tapRipples[i];
+                const age = (now - r.born) / 600;
+                if (age >= 1) {
+                    tapRipples.splice(i, 1);
+                    continue;
+                }
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, 8 + age * 26, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(244, 114, 182, ${(1 - age) * 0.7})`;
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+            }
+
+            // 4. Museum Walls & Frames
+            WALLS.forEach(drawWall);
+            FRAMES.forEach(drawFrame);
+
+            // 5. Collect depth-sorted entities (Benches, Plants, Players)
+            const entities = [];
+            BENCHES.forEach(b => entities.push({ y: b.y + b.h / 2, draw: () => drawBench(b) }));
+            PLANTS.forEach(p => entities.push({ y: p.y + 12, draw: () => drawPlant(p.x, p.y) }));
+
+            // Local player
+            entities.push({
+                y: localPlayer.y,
+                draw: () => drawPlayerEntity(localPlayer.x, localPlayer.y, myName, selectedColor, selectedAccessory, localPlayer.facing, localPlayer.walkCycle, localPlayer.speech, localPlayer.speechUntil, now, true)
+            });
+
+            // Remote players
+            remotePlayers.forEach(p => {
+                entities.push({
+                    y: p.y,
+                    draw: () => drawPlayerEntity(p.x, p.y, p.name, p.color, p.accessory, p.facing, p.walkCycle, p.speech, p.speechUntil, now, false)
+                });
+            });
+
+            // Sort by Y for authentic 2.5D depth
+            entities.sort((a, b) => a.y - b.y);
+
+            // Draw Hold-Hands Glowing Heart Tether if close
+            if (isHoldingHands && remotePlayers.size > 0) {
+                const partner = remotePlayers.values().next().value;
+                const d = Math.hypot(localPlayer.x - partner.x, localPlayer.y - partner.y);
+                if (d < 110) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(localPlayer.x, localPlayer.y - 16);
+                    const midX = (localPlayer.x + partner.x) / 2;
+                    const midY = (localPlayer.y + partner.y) / 2 - 28 - Math.sin(now / 260) * 4;
+                    ctx.quadraticCurveTo(midX, midY, partner.x, partner.y - 16);
+                    ctx.strokeStyle = 'rgba(251, 113, 133, 0.75)';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([5, 5]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.font = '16px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('💕', midX, midY + 2);
+                    ctx.restore();
+                }
+            }
+
+            entities.forEach(e => e.draw());
+
+            // 6. Floating Emotes above avatars
+            for (let i = floatingEmotes.length - 1; i >= 0; i--) {
+                const em = floatingEmotes[i];
+                const t = (now - em.born) / em.duration;
+                if (t >= 1) {
+                    floatingEmotes.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+                ctx.font = `${24 + Math.sin(t * Math.PI) * 6}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText(em.emoji, em.x + Math.sin(t * 8) * 6, em.y - t * 55);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        // ============================================================
+        // 12. 2.5D ARTWORK DRAWING HELPERS
+        // ============================================================
+        function drawWoodFloor() {
+            // Base warm oak gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+            grad.addColorStop(0, '#d7b89c');
+            grad.addColorStop(0.5, '#cfa987');
+            grad.addColorStop(1, '#c49b76');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+            // Subtle horizontal plank lines
+            ctx.strokeStyle = 'rgba(110, 72, 42, 0.13)';
+            ctx.lineWidth = 1;
+            const plankH = 38;
+            for (let y = 230; y < WORLD_H; y += plankH) {
+                ctx.beginPath();
+                ctx.moveTo(60, y);
+                ctx.lineTo(WORLD_W - 60, y);
+                ctx.stroke();
+
+                const offset = ((y / plankH) % 2) * 90;
+                for (let x = 60 + offset; x < WORLD_W - 60; x += 180) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x, y + plankH);
+                    ctx.stroke();
+                }
+            }
+
+            // Outer gallery border trim
+            ctx.strokeStyle = '#5c4033';
+            ctx.lineWidth = 16;
+            ctx.strokeRect(52, 32, WORLD_W - 104, WORLD_H - 52);
+        }
+
+        function drawWelcomeRug(cx, cy) {
+            ctx.save();
+            ctx.fillStyle = '#8f3d4c';
+            roundRect(ctx, cx - 120, cy - 42, 240, 84, 18);
+            ctx.fill();
+
+            ctx.strokeStyle = '#e8c78b';
+            ctx.lineWidth = 3;
+            roundRect(ctx, cx - 110, cy - 33, 220, 66, 12);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fae8d4';
+            ctx.font = 'italic 600 15px "Playfair Display", serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Welcome to Our Museum', cx, cy + 5);
+            ctx.restore();
+        }
+
+        function drawWall(w) {
+            // Soft drop shadow on the wood floor
+            ctx.fillStyle = 'rgba(42, 24, 14, 0.18)';
+            ctx.fillRect(w.x + 8, w.y + w.h, w.w, 22);
+
+            // Top thickness cap (2.5D depth)
+            ctx.fillStyle = '#e9dcd3';
+            ctx.fillRect(w.x, w.y, w.w, 24);
+
+            // Front gallery wall face (warm cream/blush)
+            const wallGrad = ctx.createLinearGradient(0, w.y + 24, 0, w.y + w.h);
+            wallGrad.addColorStop(0, '#fcf6f1');
+            wallGrad.addColorStop(1, '#f3e5dc');
+            ctx.fillStyle = wallGrad;
+            ctx.fillRect(w.x, w.y + 24, w.w, w.h - 24);
+
+            // Wainscoting / Baseboard
+            ctx.fillStyle = '#d8c3b5';
+            ctx.fillRect(w.x, w.y + w.h - 14, w.w, 14);
+            ctx.fillStyle = '#c4ab9b';
+            ctx.fillRect(w.x, w.y + w.h - 16, w.w, 2);
+
+            // Subtle outline
+            ctx.strokeStyle = 'rgba(92, 64, 51, 0.2)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(w.x, w.y, w.w, w.h);
+        }
+
+        function drawFrame(f) {
+            const photo = galleryPhotos.get(f.id);
+            const left = f.x - f.w / 2;
+            const top = f.y - f.h / 2;
+
+            // Golden overhead spotlight cone
+            ctx.save();
+            const spotGrad = ctx.createRadialGradient(f.x, top - 16, 6, f.x, f.y + 10, 115);
+            spotGrad.addColorStop(0, 'rgba(255, 236, 179, 0.42)');
+            spotGrad.addColorStop(1, 'rgba(255, 236, 179, 0)');
+            ctx.fillStyle = spotGrad;
+            ctx.beginPath();
+            ctx.moveTo(f.x - 16, top - 22);
+            ctx.lineTo(f.x + 16, top - 22);
+            ctx.lineTo(f.x + 105, top + f.h + 40);
+            ctx.lineTo(f.x - 105, top + f.h + 40);
+            ctx.closePath();
+            ctx.fill();
+
+            // Brass spotlight fixture
+            ctx.fillStyle = '#b8893d';
+            roundRect(ctx, f.x - 14, top - 24, 28, 7, 3);
+            ctx.fill();
+            ctx.restore();
+
+            if (photo && photo.imgObj && photo.imgObj.complete) {
+                // Frame drop shadow
+                ctx.fillStyle = 'rgba(40, 22, 12, 0.25)';
+                roundRect(ctx, left + 4, top + 5, f.w, f.h, 6);
+                ctx.fill();
+
+                // Ornate gold outer frame
+                const frameGrad = ctx.createLinearGradient(left, top, left + f.w, top + f.h);
+                frameGrad.addColorStop(0, '#e3be76');
+                frameGrad.addColorStop(0.5, '#f7e3b2');
+                frameGrad.addColorStop(1, '#a97e38');
+                ctx.fillStyle = frameGrad;
+                roundRect(ctx, left, top, f.w, f.h, 6);
+                ctx.fill();
+
+                // Inner museum mat
+                ctx.fillStyle = '#fffdf9';
+                ctx.fillRect(left + 8, top + 8, f.w - 16, f.h - 16);
+
+                // Photo image (center-crop cover)
+                const ix = left + 12;
+                const iy = top + 12;
+                const iw = f.w - 24;
+                const ih = f.h - 24;
+                const img = photo.imgObj;
+                const imgRatio = img.width / img.height;
+                const boxRatio = iw / ih;
+                let sx = 0, sy = 0, sw = img.width, sh = img.height;
+                if (imgRatio > boxRatio) {
+                    sw = img.height * boxRatio;
+                    sx = (img.width - sw) / 2;
+                } else {
+                    sh = img.width / boxRatio;
+                    sy = (img.height - sh) / 2;
+                }
+                ctx.drawImage(img, sx, sy, sw, sh, ix, iy, iw, ih);
+
+                // Small brass museum plaque underneath
+                ctx.fillStyle = '#3b2822';
+                roundRect(ctx, f.x - 42, top + f.h + 6, 84, 14, 4);
+                ctx.fill();
+                ctx.fillStyle = '#f6dfb0';
+                ctx.font = '600 8px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                const shortTitle = photo.title.length > 14 ? photo.title.slice(0, 13) + '…' : photo.title;
+                ctx.fillText(shortTitle, f.x, top + f.h + 16);
+            } else {
+                // Empty frame placeholder
+                ctx.save();
+                ctx.strokeStyle = 'rgba(180, 140, 118, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 5]);
+                roundRect(ctx, left, top, f.w, f.h, 8);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                roundRect(ctx, left, top, f.w, f.h, 8);
+                ctx.fill();
+
+                ctx.fillStyle = '#b48a78';
+                ctx.font = '600 22px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('+', f.x, f.y + 4);
+
+                ctx.font = '500 10px Inter, sans-serif';
+                ctx.fillText(`Frame #${f.id + 1}`, f.x, f.y + 24);
+                ctx.restore();
+            }
+        }
+
+        function drawBench(b) {
+            const x = b.x - b.w / 2;
+            const y = b.y - b.h / 2;
+            // Shadow
+            ctx.fillStyle = 'rgba(42, 24, 14, 0.22)';
+            roundRect(ctx, x + 4, y + 10, b.w, b.h, 10);
+            ctx.fill();
+            // Wooden legs
+            ctx.fillStyle = '#5c3c2e';
+            ctx.fillRect(x + 14, y + b.h - 4, 8, 12);
+            ctx.fillRect(x + b.w - 22, y + b.h - 4, 8, 12);
+            // Velvet cushion
+            ctx.fillStyle = '#9e4756';
+            roundRect(ctx, x, y, b.w, b.h, 10);
+            ctx.fill();
+            // Tufted buttons
+            ctx.fillStyle = '#752f3c';
+            for (let bx = x + 30; bx < x + b.w - 20; bx += 36) {
+                ctx.beginPath();
+                ctx.arc(bx, y + b.h / 2, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawPlant(x, y) {
+            // Shadow
+            ctx.fillStyle = 'rgba(42, 24, 14, 0.2)';
+            ctx.beginPath();
+            ctx.ellipse(x, y + 14, 22, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Terracotta pot
+            ctx.fillStyle = '#c97b5d';
+            ctx.beginPath();
+            ctx.moveTo(x - 14, y - 4);
+            ctx.lineTo(x + 14, y - 4);
+            ctx.lineTo(x + 10, y + 14);
+            ctx.lineTo(x - 10, y + 14);
+            ctx.closePath();
+            ctx.fill();
+
+            // Leaves
+            const leaves = [
+                { dx: -14, dy: -16, r: 12, c: '#3f7d58' },
+                { dx: 14, dy: -15, r: 12, c: '#4c956c' },
+                { dx: 0, dy: -26, r: 14, c: '#52a376' },
+                { dx: -7, dy: -10, r: 10, c: '#2d6a4f' },
+                { dx: 8, dy: -9, r: 10, c: '#3f7d58' }
+            ];
+            leaves.forEach(l => {
+                ctx.fillStyle = l.c;
+                ctx.beginPath();
+                ctx.arc(x + l.dx, y + l.dy, l.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawAvatarSprite(c, x, y, color, accessory, facing, walkCycle, scale = 1) {
+            c.save();
+            c.translate(x, y);
+            c.scale(scale, scale);
+
+            const bob = Math.abs(Math.sin(walkCycle)) * 4;
+
+            // Floor shadow
+            c.fillStyle = 'rgba(40, 22, 14, 0.22)';
+            c.beginPath();
+            c.ellipse(0, 4, 16, 6, 0, 0, Math.PI * 2);
+            c.fill();
+
+            // Little feet
+            const leftFootY = Math.sin(walkCycle) * 3;
+            const rightFootY = -Math.sin(walkCycle) * 3;
+            c.fillStyle = '#3b2822';
+            c.beginPath();
+            c.arc(-6, 1 + leftFootY, 4.5, 0, Math.PI * 2);
+            c.arc(6, 1 + rightFootY, 4.5, 0, Math.PI * 2);
+            c.fill();
+
+            // Cute rounded body
+            c.fillStyle = color;
+            roundRect(c, -14, -22 - bob, 28, 24, 12);
+            c.fill();
+
+            // Head
+            c.fillStyle = '#ffe5d4';
+            c.beginPath();
+            c.arc(0, -28 - bob, 14, 0, Math.PI * 2);
+            c.fill();
+
+            // Rosy cheeks
+            c.fillStyle = 'rgba(244, 114, 182, 0.45)';
+            c.beginPath();
+            c.arc(-7 + facing * 2, -25 - bob, 3, 0, Math.PI * 2);
+            c.arc(7 + facing * 2, -25 - bob, 3, 0, Math.PI * 2);
+            c.fill();
+
+            // Eyes
+            c.fillStyle = '#2d1e18';
+            c.beginPath();
+            c.arc(-4.5 + facing * 2.5, -28 - bob, 2, 0, Math.PI * 2);
+            c.arc(4.5 + facing * 2.5, -28 - bob, 2, 0, Math.PI * 2);
+            c.fill();
+
+            // Cute smile
+            c.strokeStyle = '#2d1e18';
+            c.lineWidth = 1.4;
+            c.beginPath();
+            c.arc(facing * 2.5, -25.5 - bob, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+            c.stroke();
+
+            // Accessories
+            if (accessory === 'glasses') {
+                c.strokeStyle = '#3b2822';
+                c.lineWidth = 1.4;
+                c.beginPath();
+                c.arc(-4.5 + facing * 2.5, -28 - bob, 4.2, 0, Math.PI * 2);
+                c.stroke();
+                c.beginPath();
+                c.arc(4.5 + facing * 2.5, -28 - bob, 4.2, 0, Math.PI * 2);
+                c.stroke();
+            } else if (accessory === 'heart') {
+                c.font = '13px sans-serif';
+                c.textAlign = 'center';
+                c.fillText('❤️', 0, -45 - bob);
+            } else if (accessory === 'bow') {
+                c.font = '14px sans-serif';
+                c.textAlign = 'center';
+                c.fillText('🎀', 0, -42 - bob);
+            } else if (accessory === 'cap') {
+                c.fillStyle = '#3b82f6';
+                c.beginPath();
+                c.arc(0, -35 - bob, 13, Math.PI, 0);
+                c.fill();
+                c.fillRect(-13 + facing * 4, -36 - bob, 22, 4);
+            } else if (accessory === 'crown') {
+                c.font = '14px sans-serif';
+                c.textAlign = 'center';
+                c.fillText('👑', 0, -43 - bob);
+            }
+
+            c.restore();
+        }
+
+        function drawPlayerEntity(x, y, name, color, accessory, facing, walkCycle, speech, speechUntil, now, isLocal) {
+            drawAvatarSprite(ctx, x, y, color, accessory, facing, walkCycle, 1.12);
+
+            // Name pill
+            ctx.save();
+            ctx.font = '600 11px Inter, sans-serif';
+            const tw = ctx.measureText(name).width;
+            const pw = tw + 16;
+            ctx.fillStyle = isLocal ? 'rgba(59, 40, 34, 0.85)' : 'rgba(255, 250, 246, 0.92)';
+            roundRect(ctx, x - pw / 2, y + 10, pw, 19, 9);
+            ctx.fill();
+
+            ctx.fillStyle = isLocal ? '#fff7ed' : '#3b2822';
+            ctx.textAlign = 'center';
+            ctx.fillText(name, x, y + 23);
+            ctx.restore();
+
+            // Speech bubble (5 seconds)
+            if (speech && now < speechUntil) {
+                ctx.save();
+                ctx.font = '500 12px Inter, sans-serif';
+                const maxW = 165;
+                const displayTxt = speech.length > 36 ? speech.slice(0, 35) + '…' : speech;
+                const bw = Math.min(maxW, ctx.measureText(displayTxt).width + 22);
+                const bh = 28;
+                const bx = x - bw / 2;
+                const by = y - 84;
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+                ctx.shadowColor = 'rgba(45, 28, 20, 0.18)';
+                ctx.shadowBlur = 10;
+                roundRect(ctx, bx, by, bw, bh, 12);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // Bubble tail
+                ctx.beginPath();
+                ctx.moveTo(x - 5, by + bh);
+                ctx.lineTo(x + 5, by + bh);
+                ctx.lineTo(x, by + bh + 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#3b2822';
+                ctx.textAlign = 'center';
+                ctx.fillText(displayTxt, x, by + 18);
+                ctx.restore();
+            }
+        }
+
+        function roundRect(c, x, y, w, h, r) {
+            c.beginPath();
+            c.moveTo(x + r, y);
+            c.arcTo(x + w, y, x + w, y + h, r);
+            c.arcTo(x + w, y + h, x, y + h, r);
+            c.arcTo(x, y + h, x, y, r);
+            c.arcTo(x, y, x + w, y, r);
+            c.closePath();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+            lastFrameTime = now;
+
+            if (!document.getElementById('museumContainer').classList.contains('hidden')) {
+                update(dt, now);
+                render(now);
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================================
+        // 13. BOOTSTRAP & LOBBY EVENTS
+        // ============================================================
+        document.getElementById('createRoomBtn').onclick = () => {
+            const newCode = generateRoomCode();
+            enterMuseum(newCode);
+        };
+
+        document.getElementById('joinRoomBtn').onclick = () => {
+            const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+            enterMuseum(code);
+        };
+
+        window.onload = async () => {
+            renderPickers();
+            drawAvatarPreview();
+            resizeCanvas();
+            await initFirebase();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
